@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bulk PDF Merger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f3; --bg3: #eeede9;
+    --text: #1a1a18; --text2: #6b6b67;
+    --border: rgba(0,0,0,0.13); --border2: rgba(0,0,0,0.22);
+    --radius-md: 8px; --radius-lg: 12px;
+    --red: #E24B4A; --red-bg: #FCEBEB;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1c; --bg2: #2a2a28; --bg3: #323230;
+      --text: #f0efe9; --text2: #9a9a94;
+      --border: rgba(255,255,255,0.12); --border2: rgba(255,255,255,0.22);
+      --red-bg: #501313;
+    }
+    .badge-blue  { background: #0C447C !important; color: #B5D4F4 !important; }
+    .badge-teal  { background: #085041 !important; color: #9FE1CB !important; }
+    .badge-amber { background: #633806 !important; color: #FAC775 !important; }
+    .badge-red   { background: #501313 !important; color: #F7C1C1 !important; }
+  }
+
+  body {
+    font-family: 'Syne', sans-serif; background: var(--bg3);
+    color: var(--text); min-height: 100vh;
+    display: flex; justify-content: center;
+    padding: 2.5rem 1rem 4rem;
+  }
+  .app { width: 100%; max-width: 720px; }
+
+  .header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 2.5rem; }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .header .tag {
+    font-family: 'DM Mono', monospace; font-size: 11px; padding: 3px 8px;
+    background: var(--bg2); border: 0.5px solid var(--border);
+    border-radius: 4px; color: var(--text2);
+  }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border2); border-radius: var(--radius-lg);
+    padding: 2.5rem 2rem; text-align: center; cursor: pointer;
+    background: var(--bg); position: relative; transition: background 0.15s;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { background: var(--bg2); }
+  .drop-zone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon {
+    width: 40px; height: 40px; margin: 0 auto 12px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--radius-md);
+  }
+  .drop-icon svg { width: 20px; height: 20px; stroke: var(--text2); fill: none; }
+  .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .drop-sub { font-size: 13px; color: var(--text2); }
+
+  .scan-bar {
+    display: none; align-items: center; gap: 10px;
+    margin: 1rem 0; padding: 10px 14px;
+    background: var(--bg2); border: 0.5px solid var(--border);
+    border-radius: var(--radius-md); font-size: 12px;
+    font-family: 'DM Mono', monospace; color: var(--text2);
+  }
+  .scan-bar.active { display: flex; }
+  .spinner {
+    width: 14px; height: 14px; border: 1.5px solid var(--border2);
+    border-top-color: var(--text); border-radius: 50%;
+    animation: spin 0.6s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 1.25rem 0; }
+  .field label {
+    display: block; font-size: 12px; font-weight: 500; color: var(--text2);
+    margin-bottom: 6px; font-family: 'DM Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .field input[type="number"], .field input[type="text"] {
+    width: 100%; height: 36px; padding: 0 10px;
+    border: 0.5px solid var(--border2); border-radius: var(--radius-md);
+    background: var(--bg); color: var(--text);
+    font-size: 14px; font-family: 'DM Mono', monospace;
+  }
+  .field input:focus { outline: none; border-color: var(--text2); }
+
+  .stats-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin: 1.25rem 0; }
+  .stat-card { background: var(--bg2); border-radius: var(--radius-md); padding: 12px 14px; }
+  .stat-card .val {
+    font-size: 20px; font-weight: 600; font-family: 'DM Mono', monospace;
+    line-height: 1; margin-bottom: 4px;
+  }
+  .stat-card .lbl {
+    font-size: 11px; color: var(--text2);
+    text-transform: uppercase; letter-spacing: 0.5px; font-family: 'DM Mono', monospace;
+  }
+
+  .file-list {
+    margin: 1.25rem 0; border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg); overflow: hidden;
+    max-height: 280px; overflow-y: auto;
+  }
+  .file-list-header {
+    display: grid; grid-template-columns: 36px 1fr 70px 80px 70px;
+    font-size: 11px; font-family: 'DM Mono', monospace;
+    color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px;
+    padding: 8px 14px; border-bottom: 0.5px solid var(--border);
+    background: var(--bg2); position: sticky; top: 0; z-index: 1;
+  }
+  .file-row {
+    display: grid; grid-template-columns: 36px 1fr 70px 80px 70px;
+    align-items: center; padding: 7px 14px;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 13px; background: var(--bg); transition: background 0.1s;
+  }
+  .file-row:last-child { border-bottom: none; }
+  .file-row:hover { background: var(--bg2); }
+  .file-row .num { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2); }
+  .file-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+  .file-row .pages { font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 500; }
+  .file-row .size { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2); text-align: right; padding-right: 8px; }
+  .pages-loading { color: var(--text2); font-size: 11px; font-family: 'DM Mono', monospace; }
+  .pages-error   { color: var(--red);   font-size: 11px; font-family: 'DM Mono', monospace; }
+
+  .badge {
+    display: inline-block; font-size: 10px; font-family: 'DM Mono', monospace;
+    padding: 2px 7px; border-radius: 4px; text-align: center;
+  }
+  .badge-blue  { background: #E6F1FB; color: #0C447C; }
+  .badge-teal  { background: #E1F5EE; color: #085041; }
+  .badge-amber { background: #FAEEDA; color: #633806; }
+  .badge-red   { background: #FCEBEB; color: #A32D2D; }
+
+  .sort-row {
+    display: flex; align-items: center; gap: 8px; margin: 0.75rem 0 0;
+    font-size: 12px; color: var(--text2); font-family: 'DM Mono', monospace;
+  }
+  .sort-row select {
+    height: 28px; padding: 0 8px; border: 0.5px solid var(--border2);
+    border-radius: var(--radius-md); background: var(--bg); color: var(--text);
+    font-size: 12px; font-family: 'DM Mono', monospace; cursor: pointer;
+  }
+  .clear-btn {
+    margin-left: auto; height: 28px; padding: 0 10px; background: none;
+    border: 0.5px solid var(--border2); border-radius: var(--radius-md);
+    color: var(--text2); font-size: 11px; font-family: 'DM Mono', monospace; cursor: pointer;
+  }
+  .clear-btn:hover { color: var(--text); border-color: var(--text2); }
+
+  .warn-box {
+    display: none; margin: 1rem 0; padding: 10px 14px;
+    background: var(--red-bg); border: 0.5px solid var(--red);
+    border-radius: var(--radius-md);
+    font-size: 12px; font-family: 'DM Mono', monospace; color: var(--red); line-height: 1.6;
+  }
+  .warn-box.visible { display: block; }
+
+  .merge-btn {
+    width: 100%; height: 44px; background: var(--text); color: var(--bg);
+    border: none; border-radius: var(--radius-md);
+    font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 600;
+    cursor: pointer; letter-spacing: 0.3px; transition: opacity 0.15s; margin-top: 1.25rem;
+  }
+  .merge-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .merge-btn:not(:disabled):hover { opacity: 0.8; }
+
+  .progress-section { margin-top: 1.25rem; }
+  .progress-label {
+    display: flex; justify-content: space-between;
+    font-size: 12px; font-family: 'DM Mono', monospace; color: var(--text2); margin-bottom: 6px;
+  }
+  .progress-bar-bg { height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: var(--text); border-radius: 3px; transition: width 0.2s; width: 0%; }
+
+  .output-section { margin-top: 1.5rem; }
+  .output-title {
+    font-size: 12px; font-family: 'DM Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2); margin-bottom: 10px;
+  }
+  .output-list { display: flex; flex-direction: column; gap: 8px; }
+  .output-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border: 0.5px solid var(--border);
+    border-radius: var(--radius-md); background: var(--bg);
+  }
+  .output-item .info { display: flex; flex-direction: column; gap: 2px; }
+  .output-item .oname { font-size: 13px; font-weight: 500; }
+  .output-item .ometa { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--text2); }
+  .pg-match { color: #1D9E75; font-weight: 500; }
+  .pg-warn  { color: var(--red); font-weight: 500; }
+
+  .dl-btn {
+    height: 30px; padding: 0 14px; background: var(--bg2);
+    border: 0.5px solid var(--border2); border-radius: var(--radius-md);
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    cursor: pointer; color: var(--text); white-space: nowrap;
+  }
+  .dl-btn:hover { background: var(--bg); border-color: var(--text2); }
+
+  .dl-all-btn {
+    width: 100%; height: 38px; background: var(--bg2);
+    border: 0.5px solid var(--border2); border-radius: var(--radius-md);
+    font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+    cursor: pointer; color: var(--text); margin-top: 12px;
+  }
+  .dl-all-btn:hover { background: var(--bg); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>Bulk PDF Merger</h1>
+    <span class="tag">browser-only · no uploads</span>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf" multiple />
+    <div class="drop-icon">
+      <svg viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+    </div>
+    <div class="drop-title">Drop PDF files here</div>
+    <div class="drop-sub">or click to select · select multiple files at once</div>
+  </div>
+
+  <div class="scan-bar" id="scanBar">
+    <div class="spinner"></div>
+    <span id="scanLabel">Reading page counts…</span>
+  </div>
+
+  <div id="fileArea" style="display:none">
+    <div class="sort-row">
+      <span>Sort by</span>
+      <select id="sortMode">
+        <option value="name_asc">Name A→Z</option>
+        <option value="name_desc">Name Z→A</option>
+        <option value="name_num">Name (numeric)</option>
+        <option value="size_asc">Size ↑</option>
+        <option value="size_desc">Size ↓</option>
+      </select>
+      <button class="clear-btn" id="clearBtn">clear all</button>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="val" id="statTotal">0</div><div class="lbl">PDFs loaded</div></div>
+      <div class="stat-card"><div class="val" id="statPages">—</div><div class="lbl">Total pages</div></div>
+      <div class="stat-card"><div class="val" id="statGroups">0</div><div class="lbl">Output files</div></div>
+      <div class="stat-card"><div class="val" id="statSize">—</div><div class="lbl">Total size</div></div>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label>PDFs per merged file</label>
+        <input type="number" id="chunkSize" value="5" min="2" max="500" />
+      </div>
+      <div class="field">
+        <label>Output filename prefix</label>
+        <input type="text" id="prefix" value="merged" />
+      </div>
+    </div>
+
+    <div class="warn-box" id="warnBox"></div>
+
+    <div class="file-list">
+      <div class="file-list-header">
+        <span>#</span>
+        <span>filename</span>
+        <span>pages</span>
+        <span style="text-align:right;padding-right:8px">size</span>
+        <span>group</span>
+      </div>
+      <div id="fileRows"></div>
+    </div>
+
+    <button class="merge-btn" id="mergeBtn">Merge PDFs</button>
+
+    <div class="progress-section" id="progressSection" style="display:none">
+      <div class="progress-label">
+        <span id="progressLabel">Processing…</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+    </div>
+  </div>
+
+  <div class="output-section" id="outputSection" style="display:none">
+    <div class="output-title">Output files</div>
+    <div class="output-list" id="outputList"></div>
+    <button class="dl-all-btn" id="dlAllBtn">Download all as ZIP</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/downloadjs@1.4.7/download.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const { PDFDocument } = PDFLib;
+let files = []; // { file, pages, error }
+let mergedBlobs = [];
+
+const $ = id => document.getElementById(id);
+const dropZone = $('dropZone'), fileInput = $('fileInput'), fileArea = $('fileArea');
+const fileRows = $('fileRows'), statTotal = $('statTotal'), statPages = $('statPages');
+const statGroups = $('statGroups'), statSize = $('statSize');
+const chunkSizeEl = $('chunkSize'), prefixEl = $('prefix'), mergeBtn = $('mergeBtn');
+const progressSection = $('progressSection'), progressFill = $('progressFill');
+const progressLabel = $('progressLabel'), progressPct = $('progressPct');
+const outputSection = $('outputSection'), outputList = $('outputList');
+const sortMode = $('sortMode'), clearBtn = $('clearBtn'), dlAllBtn = $('dlAllBtn');
+const scanBar = $('scanBar'), scanLabel = $('scanLabel'), warnBox = $('warnBox');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  addFiles([...e.dataTransfer.files].filter(f => f.name.toLowerCase().endsWith('.pdf')));
+});
+fileInput.addEventListener('change', e => addFiles([...e.target.files]));
+sortMode.addEventListener('change', renderFileList);
+chunkSizeEl.addEventListener('input', () => { renderFileList(); updateStats(); });
+clearBtn.addEventListener('click', () => {
+  files = []; mergedBlobs = [];
+  fileArea.style.display = 'none';
+  outputSection.style.display = 'none';
+  warnBox.classList.remove('visible');
+});
+mergeBtn.addEventListener('click', runMerge);
+
+async function addFiles(newFiles) {
+  const existing = new Set(files.map(e => e.file.name + e.file.size));
+  const toAdd = newFiles.filter(f => !existing.has(f.name + f.size));
+  if (!toAdd.length) return;
+
+  toAdd.forEach(f => files.push({ file: f, pages: null, error: false }));
+  fileArea.style.display = 'block';
+  renderFileList(); updateStats();
+
+  scanBar.classList.add('active');
+  mergeBtn.disabled = true;
+
+  for (let i = 0; i < toAdd.length; i++) {
+    const entry = files.find(e => e.file === toAdd[i]);
+    scanLabel.textContent = `Reading page counts… (${i+1} / ${toAdd.length})`;
+    try {
+      const buf = await toAdd[i].arrayBuffer();
+      const doc = await PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
+      entry.pages = doc.getPageCount();
+    } catch(err) {
+      entry.pages = null; entry.error = true;
+    }
+    renderFileList(); updateStats();
+  }
+
+  scanBar.classList.remove('active');
+  mergeBtn.disabled = false;
+  checkWarnings();
+}
+
+function sortedFiles() {
+  const s = sortMode.value;
+  return [...files].sort((a, b) => {
+    const [an, bn] = [a.file.name, b.file.name];
+    if (s === 'name_asc')  return an.localeCompare(bn);
+    if (s === 'name_desc') return bn.localeCompare(an);
+    if (s === 'name_num')  return an.localeCompare(bn, undefined, { numeric: true, sensitivity: 'base' });
+    if (s === 'size_asc')  return a.file.size - b.file.size;
+    if (s === 'size_desc') return b.file.size - a.file.size;
+    return 0;
+  });
+}
+
+function renderFileList() {
+  const chunk = Math.max(2, parseInt(chunkSizeEl.value) || 5);
+  const sorted = sortedFiles();
+  const badges = ['badge-blue','badge-teal','badge-amber'];
+  fileRows.innerHTML = sorted.map((entry, i) => {
+    const g = Math.floor(i / chunk) + 1;
+    const cls = entry.error ? 'badge-red' : badges[(g-1) % badges.length];
+    const pagesCell = entry.error
+      ? `<span class="pages-error">error</span>`
+      : entry.pages === null
+        ? `<span class="pages-loading">…</span>`
+        : `${entry.pages.toLocaleString()}`;
+    return `<div class="file-row">
+      <span class="num">${i+1}</span>
+      <span class="name" title="${entry.file.name}">${entry.file.name}</span>
+      <span class="pages">${pagesCell}</span>
+      <span class="size">${fmtSize(entry.file.size)}</span>
+      <span><span class="badge ${cls}">${entry.error ? 'err' : '#'+g}</span></span>
+    </div>`;
+  }).join('');
+}
+
+function updateStats() {
+  const chunk = Math.max(2, parseInt(chunkSizeEl.value) || 5);
+  const total = files.length;
+  const known = files.filter(e => e.pages !== null && !e.error);
+  const totalPg = known.reduce((s, e) => s + e.pages, 0);
+  const allKnown = total > 0 && files.every(e => e.pages !== null);
+  statTotal.textContent  = total;
+  statPages.textContent  = total === 0 ? '—' : allKnown ? totalPg.toLocaleString() : totalPg.toLocaleString() + '+';
+  statGroups.textContent = total ? Math.ceil(total / chunk) : 0;
+  statSize.textContent   = total ? fmtSize(files.reduce((s,e) => s + e.file.size, 0)) : '—';
+}
+
+function checkWarnings() {
+  const errs = files.filter(e => e.error);
+  if (errs.length) {
+    warnBox.innerHTML = `⚠ ${errs.length} file(s) could not be read and will be skipped:<br>` +
+      errs.map(e => `&nbsp;&nbsp;· ${e.file.name}`).join('<br>');
+    warnBox.classList.add('visible');
+  } else {
+    warnBox.classList.remove('visible');
+  }
+}
+
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+
+async function runMerge() {
+  const chunk = Math.max(2, parseInt(chunkSizeEl.value) || 5);
+  const prefix = prefixEl.value.trim() || 'merged';
+  const sorted = sortedFiles().filter(e => !e.error);
+  const groups = [];
+  for (let i = 0; i < sorted.length; i += chunk) groups.push(sorted.slice(i, i + chunk));
+
+  mergeBtn.disabled = true;
+  progressSection.style.display = 'block';
+  outputSection.style.display = 'none';
+  outputList.innerHTML = '';
+  mergedBlobs = [];
+
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    const pct = Math.round((gi / groups.length) * 100);
+    progressLabel.textContent = `Merging group ${gi+1} of ${groups.length}…`;
+    progressPct.textContent = pct + '%';
+    progressFill.style.width = pct + '%';
+
+    const merged = await PDFDocument.create();
+    let expectedPages = 0, copiedPages = 0;
+
+    for (const entry of g) {
+      try {
+        const buf = await entry.file.arrayBuffer();
+        const src = await PDFDocument.load(buf, {
+          ignoreEncryption: true,
+          updateMetadata: false,
+        });
+        const indices = src.getPageIndices();
+        expectedPages += indices.length;
+
+        // Copy in batches of 100 — avoids memory cliff on 1000-page docs
+        const BATCH = 100;
+        for (let b = 0; b < indices.length; b += BATCH) {
+          const batch = indices.slice(b, b + BATCH);
+          const pages = await merged.copyPages(src, batch);
+          pages.forEach(p => merged.addPage(p));
+          copiedPages += pages.length;
+        }
+      } catch(err) {
+        console.warn('Skipping during merge:', entry.file.name, err);
+      }
+    }
+
+    const pdfBytes = await merged.save();
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const pad = String(gi+1).padStart(String(groups.length).length, '0');
+    const first = g[0].file.name.replace(/\.pdf$/i,'');
+    const last  = g[g.length-1].file.name.replace(/\.pdf$/i,'');
+    mergedBlobs.push({
+      name: `${prefix}_${pad}_[${first}–${last}].pdf`,
+      blob, fileCount: g.length, expectedPages, copiedPages, size: pdfBytes.length
+    });
+  }
+
+  progressPct.textContent = '100%';
+  progressFill.style.width = '100%';
+  progressLabel.textContent = 'Done!';
+  renderOutputs();
+  mergeBtn.disabled = false;
+}
+
+function renderOutputs() {
+  outputList.innerHTML = mergedBlobs.map((m, i) => {
+    const ok = m.copiedPages === m.expectedPages;
+    const pagesHtml = ok
+      ? `<span class="pg-match">${m.copiedPages.toLocaleString()} pages ✓</span>`
+      : `<span class="pg-warn">${m.copiedPages.toLocaleString()} / ${m.expectedPages.toLocaleString()} pages ⚠</span>`;
+    return `<div class="output-item">
+      <div class="info">
+        <div class="oname">${m.name}</div>
+        <div class="ometa">${m.fileCount} files · ${pagesHtml} · ${fmtSize(m.size)}</div>
+      </div>
+      <button class="dl-btn" onclick="dlOne(${i})">download</button>
+    </div>`;
+  }).join('');
+  outputSection.style.display = 'block';
+}
+
+window.dlOne = i => { const m = mergedBlobs[i]; download(m.blob, m.name, 'application/pdf'); };
+
+dlAllBtn.addEventListener('click', async () => {
+  dlAllBtn.textContent = 'Zipping…'; dlAllBtn.disabled = true;
+  const zip = new JSZip();
+  mergedBlobs.forEach(m => zip.file(m.name, m.blob));
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  download(zipBlob, (prefixEl.value.trim() || 'merged') + '_all.zip', 'application/zip');
+  dlAllBtn.textContent = 'Download all as ZIP'; dlAllBtn.disabled = false;
+});
+</script>
+</body>
+</html>
